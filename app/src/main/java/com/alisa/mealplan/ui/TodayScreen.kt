@@ -1,7 +1,6 @@
 package com.alisa.mealplan.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -99,110 +98,158 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                         totals.kcal, totals.protein, totals.fat, totals.carbs
                     )
                 )
-                LinearProgressIndicator(
-                    progress = { (totals.saltG / saltLimit).toFloat().coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
                 Text(
                     "Соль: %.1f из %.0f г".format(totals.saltG, saltLimit),
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.bodySmall
                 )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Вода: ${water.cups} стаканов (${water.cups * 200} мл)")
+                LinearProgressIndicator(
+                    progress = { (totals.saltG / saltLimit).toFloat().coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Вода: ${water.glasses} из 8")
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = {
-                        water = WaterEntry(today, (water.cups + 1).coerceAtMost(12))
-                        scope.launch { db.waterDao().upsert(water) }
-                    }) { Text("+1") }
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            db.waterDao().upsert(
+                                WaterEntry(today, (water.glasses + 1).coerceAtMost(12))
+                            )
+                            reload()
+                        }
+                    }) { Text("+ стакан") }
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
+        // Приёмы пищи: тап по кнопке "Порция" — правка веса в граммах, "Заменить" — смена блюда
         day?.meals?.forEach { meal ->
             val key = "$today|${meal.time}"
-            val override = overrides.firstOrNull { it.key == key }
-            val dish = override?.dish ?: meal.dish
-            val weight = override?.weight ?: meal.weight
             val eaten = marks.firstOrNull { it.key == key }?.eaten == true
-
-            Card(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .combinedClickable(
-                        onClick = { },
-                        onLongClick = {
-                            editingMeal = meal
-                            showReplaceDialog = true
-                        }
-                    )
+            val ov = overrides.firstOrNull { it.key == key }
+            val portion = ov?.weight ?: meal.weight
+            val n = Scaled.nutrients(
+                DishLibrary.nutrientsFor(ov?.dish ?: meal.dish), meal.weight, portion
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            meal.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(dish, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${meal.time} · $weight ${meal.unit}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                Checkbox(
+                    checked = eaten,
+                    onCheckedChange = { checked ->
+                        scope.launch {
+                            db.markDao().upsert(MealMark(key, checked))
+                            reload()
+                        }
                     }
-                    Checkbox(checked = eaten, onCheckedChange = { checked ->
-                        marks = marks.filter { it.key != key } + MealMark(key, checked)
-                        scope.launch { db.markDao().upsert(MealMark(key, checked)) }
-                    })
+                )
+                Column(Modifier.weight(1f)) {
+                    Text("${meal.time} · ${meal.dish}")
+                    Text(
+                        "$portion г · %.0f ккал · Б %.0f · Ж %.0f · У %.0f".format(
+                            n.kcal, n.protein, n.fat, n.carbs
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
+                TextButton(onClick = {
+                    editingMeal = meal
+                    showPortionDialog = true
+                }) { Text("Порция") }
+                TextButton(onClick = {
+                    editingMeal = meal
+                    showReplaceDialog = true
+                }) { Text("Заменить") }
             }
-        } ?: Text("Меню на сегодня не найдено — проверьте файл menu_data.json")
+        }
     }
 
-    if (showReplaceDialog && editingMeal != null) {
-        ReplaceDialog(
-            meal = editingMeal!!,
-            onDismiss = { showReplaceDialog = false },
-            onOpenPortions = {
-                showReplaceDialog = false
-                showPortionDialog = true
+    // Диалог правки порции конкретного блюда — число в граммах, с подсказкой плана
+    if (showPortionDialog && editingMeal != null) {
+        val meal = editingMeal!!
+        val key = "$today|${meal.time}"
+        val current = overrides.firstOrNull { it.key == key }?.weight ?: meal.weight
+        var text by remember(meal) { mutableStateOf(current.toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showPortionDialog = false },
+            title = { Text(meal.dish) },
+            text = {
+                Column {
+                    Text("План: ${meal.weight} г")
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it.filter { ch -> ch.isDigit() }.take(4) },
+                        label = { Text("Фактический вес, г") },
+                        singleLine = true
+                    )
+                }
             },
-            onPickDish = { newDish ->
-                val key = "$today|${editingMeal!!.time}"
-                val o = MealOverride(
-                    key, newDish,
-                    overrides.firstOrNull { it.key == key }?.weight ?: editingMeal!!.weight,
-                    null
-                )
-                overrides = overrides.filter { it.key != key } + o
-                scope.launch { db.overrideDao().upsert(o) }
-                showReplaceDialog = false
+            confirmButton = {
+                TextButton(onClick = {
+                    val w = text.toIntOrNull()
+                    if (w != null && w > 0) {
+                        scope.launch {
+                            db.overrideDao().upsert(MealOverride(key, meal.dish, w, null))
+                            reload()
+                        }
+                    }
+                    showPortionDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        db.overrideDao().delete(key)
+                        reload()
+                    }
+                    showPortionDialog = false
+                }) { Text("Сбросить") }
             }
         )
     }
-    if (showPortionDialog && editingMeal != null) {
-        val key = "$today|${editingMeal!!.time}"
-        val current = overrides.firstOrNull { it.key == key }?.weight ?: editingMeal!!.weight
-        PortionDialog(
-            baseWeight = editingMeal!!.weight,
-            initialWeight = current,
-            onDismiss = { showPortionDialog = false },
-            onApply = { newWeight ->
-                val o = MealOverride(
-                    key,
-                    overrides.firstOrNull { it.key == key }?.dish ?: editingMeal!!.dish,
-                    newWeight, null
-                )
-                overrides = overrides.filter { it.key != key } + o
-                scope.launch { db.overrideDao().upsert(o) }
-                showPortionDialog = false
+
+    // Диалог замены блюда на своё
+    if (showReplaceDialog && editingMeal != null) {
+        val meal = editingMeal!!
+        val key = "$today|${meal.time}"
+        val ov = overrides.firstOrNull { it.key == key }
+        var dishText by remember(meal) { mutableStateOf(ov?.dish ?: meal.dish) }
+
+        AlertDialog(
+            onDismissRequest = { showReplaceDialog = false },
+            title = { Text("Замена блюда") },
+            text = {
+                Column {
+                    Text("Было: ${meal.dish}")
+                    OutlinedTextField(
+                        value = dishText,
+                        onValueChange = { dishText = it.take(60) },
+                        label = { Text("Новое блюдо") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val d = dishText.trim()
+                    if (d.isNotEmpty()) {
+                        val w = ov?.weight ?: meal.weight
+                        scope.launch {
+                            db.overrideDao().upsert(MealOverride(key, d, w, null))
+                            reload()
+                        }
+                    }
+                    showReplaceDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReplaceDialog = false }) { Text("Отмена") }
             }
         )
     }
