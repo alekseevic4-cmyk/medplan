@@ -40,9 +40,9 @@ jobs:
       - name: Use keystore as default debug key
         run: test -f ~/.android/debug.keystore
 
-      - name: Ensure Gradle wrapper
+      - name: Ensure Gradle wrapper (8.7)
         run: |
-          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.7 --distribution-type bin; fi
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
           chmod +x gradlew
 
       - name: Build debug APK
