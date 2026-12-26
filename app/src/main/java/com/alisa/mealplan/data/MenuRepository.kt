@@ -1,5 +1,6 @@
 package com.alisa.mealplan.data
 
+import org.json.JSONObject
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
