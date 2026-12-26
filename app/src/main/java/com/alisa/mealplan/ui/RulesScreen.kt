@@ -17,6 +17,7 @@ import com.alisa.mealplan.update.ReleaseInfo
 fun RulesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     var release by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     Column(
