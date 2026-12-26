@@ -11,13 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.alisa.mealplan.update.UpdateChecker
+import com.alisa.mealplan.update.ReleaseInfo
 
 @Composable
 fun RulesScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var release by remember { mutableStateOf<UpdateChecker.ReleaseInfo?>(null) }
+    var release by remember { mutableStateOf<ReleaseInfo?>(null) }
 
     Column(
         modifier = modifier
