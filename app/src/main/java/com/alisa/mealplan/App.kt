@@ -5,6 +5,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.alisa.mealplan.data.AppDatabase
+import com.alisa.mealplan.notif.NotifChannels
 import com.alisa.mealplan.notif.ReminderWorker
 import java.util.concurrent.TimeUnit
 
