@@ -109,7 +109,7 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Вода: ${'$'}{water.cups} стаканов (${'$'}{water.cups * 200} мл)")
+                    Text("Вода: ${water.cups} стаканов (${water.cups * 200} мл)")
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
                         water = WaterEntry(today, (water.cups + 1).coerceAtMost(12))
@@ -152,7 +152,7 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                         )
                         Text(dish, style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "${'$'}{meal.time} · ${'$'}weight ${'$'}{meal.unit}",
+                            "${meal.time} · $weight ${meal.unit}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
