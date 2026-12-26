@@ -122,11 +122,11 @@ abstract class AppDatabase : RoomDatabase() {
 // ---------- Пересчёт КБЖУ и соли от веса порции ----------
 
 data class Nutrients(
-    val kcal: Double,
-    val protein: Double,
-    val fat: Double,
-    val carbs: Double,
-    val saltG: Double
+    var kcal: Double,
+    var protein: Double,
+    var fat: Double,
+    var carbs: Double,
+    var saltG: Double
 )
 
 object Scaled {
