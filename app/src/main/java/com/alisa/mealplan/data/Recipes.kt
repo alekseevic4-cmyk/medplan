@@ -3,7 +3,7 @@ package com.alisa.mealplan.data
 import android.content.Context
 import androidx.room.*
 import androidx.room.migration.Migration
-import androidx.room.sqlite.SQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 // ---------- Entities ----------
 
