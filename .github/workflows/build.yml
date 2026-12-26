@@ -42,7 +42,7 @@ jobs:
 
       - name: Ensure Gradle wrapper
         run: |
-          if [ ! -f gradlew ]; then gradle wrapper; fi
+          if [ ! -f gradlew ]; then gradle wrapper --gradle-version 8.7 --distribution-type bin; fi
           chmod +x gradlew
 
       - name: Build debug APK
