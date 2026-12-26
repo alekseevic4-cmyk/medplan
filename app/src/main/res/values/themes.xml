@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Системный splash: мятный фон + векторная эмблема (theme SplashScreen).
+         Полосу загрузки рисует Compose-экран LoadingScreen после системного splash. -->
+    <style name="Theme.App.Mint" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/mint_primary</item>
+        <item name="android:statusBarColor">@color/splash_bg_start</item>
+    </style>
+
+    <style name="Theme.SplashScreen" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_bg_start</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.App.Mint</item>
+    </style>
+</resources>

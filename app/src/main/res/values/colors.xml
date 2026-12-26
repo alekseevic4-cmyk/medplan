@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg_start">#EAF7EE</color>
+    <color name="splash_bg_end">#CFEEDD</color>
+    <color name="mint_primary">#3E8E5A</color>
+    <color name="mint_dark">#1B5E3B</color>
+    <color name="mint_track">#D8EDDF</color>
+    <color name="ic_launcher_background">#CFEEDD</color>
+</resources>
