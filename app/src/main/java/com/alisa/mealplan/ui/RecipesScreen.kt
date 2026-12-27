@@ -2,15 +2,20 @@ package com.alisa.mealplan.ui
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alisa.mealplan.data.AppDatabase
+import com.alisa.mealplan.data.BuiltinRecipes
 import com.alisa.mealplan.data.Recipe
 
 @Composable
@@ -19,6 +24,8 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
     var recipes by remember { mutableStateOf<List<Recipe>>(emptyList()) }
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Recipe?>(null) }
+    var viewing by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var query by remember { mutableStateOf("") }
 
     suspend fun reload() {
         recipes = db.recipeDao().all()
@@ -26,6 +33,12 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { reload() }
     }
+
+    val builtinAll = remember { BuiltinRecipes.recipes.entries.sortedBy { it.key } }
+    val filteredBuiltin = if (query.isBlank()) builtinAll
+    else builtinAll.filter { it.key.contains(query.trim(), ignoreCase = true) }
+    val filteredUser = if (query.isBlank()) recipes
+    else recipes.filter { it.name.contains(query.trim(), ignoreCase = true) }
 
     Scaffold(
         modifier = modifier,
@@ -35,38 +48,83 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
             }
         }
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).padding(12.dp)) {
-            items(recipes) { recipe ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(
-                        Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = { Text("Поиск по названию") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+            LazyColumn(Modifier.padding(horizontal = 12.dp)) {
+                if (filteredUser.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Мои рецепты — ${filteredUser.size}",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                    items(filteredUser, key = { "user_${it.id}" }) { recipe ->
+                        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(
+                                Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(recipe.name, style = MaterialTheme.typography.bodyLarge)
+                                    Text(
+                                        "%s · %.0f ккал · Б %.1f Ж %.1f У %.1f · соль %.1f г · %d %s"
+                                            .format(
+                                                recipe.category, recipe.kcal, recipe.protein,
+                                                recipe.fat, recipe.carbs, recipe.saltG,
+                                                recipe.weight, recipe.unit
+                                            ),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                                TextButton(onClick = {
+                                    editing = recipe; showForm = true
+                                }) { Text("Править") }
+                                TextButton(onClick = {
+                                    kotlinx.coroutines.CoroutineScope(
+                                        kotlinx.coroutines.Dispatchers.IO
+                                    ).launch {
+                                        db.recipeDao().delete(recipe)
+                                        kotlinx.coroutines.withContext(
+                                            kotlinx.coroutines.Dispatchers.Main
+                                        ) { reload() }
+                                    }
+                                }) { Text("Удалить") }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text(
+                        "Встроенные рецепты — ${filteredBuiltin.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+                items(filteredBuiltin) { entry ->
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable { viewing = entry.key to entry.value }
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(recipe.name, style = MaterialTheme.typography.bodyLarge)
+                        Column(Modifier.padding(12.dp)) {
+                            Text(entry.key, style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "%s · %.0f ккал · Б %.1f Ж %.1f У %.1f · соль %.1f г · %d %s"
-                                    .format(
-                                        recipe.category, recipe.kcal, recipe.protein,
-                                        recipe.fat, recipe.carbs, recipe.saltG,
-                                        recipe.weight, recipe.unit
-                                    ),
-                                style = MaterialTheme.typography.labelSmall
+                                entry.value.lineSequence().firstOrNull() ?: "",
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        TextButton(onClick = {
-                            editing = recipe; showForm = true
-                        }) { Text("Править") }
-                        TextButton(onClick = {
-                            kotlinx.coroutines.CoroutineScope(
-                                kotlinx.coroutines.Dispatchers.IO
-                            ).launch {
-                                db.recipeDao().delete(recipe)
-                                kotlinx.coroutines.withContext(
-                                    kotlinx.coroutines.Dispatchers.Main
-                                ) { reload() }
-                            }
-                        }) { Text("Удалить") }
                     }
                 }
             }
@@ -87,6 +145,25 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
                     ) { reload() }
                 }
                 showForm = false
+            }
+        )
+    }
+
+    viewing?.let { pair ->
+        AlertDialog(
+            onDismissRequest = { viewing = null },
+            title = { Text(pair.first) },
+            text = {
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .heightIn(max = 480.dp)
+                ) {
+                    Text(pair.second, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewing = null }) { Text("Закрыть") }
             }
         )
     }
