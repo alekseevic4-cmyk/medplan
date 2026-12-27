@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,8 +36,21 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
     }
 
     val builtinAll = remember { BuiltinRecipes.recipes.entries.sortedBy { it.key } }
-    val filteredBuiltin = if (query.isBlank()) builtinAll
-    else builtinAll.filter { it.key.contains(query.trim(), ignoreCase = true) }
+    val categoryOrder = remember { BuiltinRecipes.categoryOrder }
+    val categoryCounts = remember(builtinAll) {
+        val counts = mutableMapOf<String, Int>()
+        builtinAll.forEach { entry ->
+            val cat = BuiltinRecipes.categories[entry.key] ?: "Прочее"
+            counts[cat] = (counts[cat] ?: 0) + 1
+        }
+        counts
+    }
+    var selectedCategory by remember { mutableStateOf("Все") }
+
+    val filteredBuiltin = builtinAll.filter { entry ->
+        (selectedCategory == "Все" || (BuiltinRecipes.categories[entry.key] ?: "Прочее") == selectedCategory) &&
+            (query.isBlank() || entry.key.contains(query.trim(), ignoreCase = true))
+    }
     val filteredUser = if (query.isBlank()) recipes
     else recipes.filter { it.name.contains(query.trim(), ignoreCase = true) }
 
@@ -58,6 +72,29 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             )
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = selectedCategory == "Все",
+                        onClick = { selectedCategory = "Все" },
+                        label = { Text("Все (${builtinAll.size})") }
+                    )
+                }
+                items(categoryOrder) { cat ->
+                    FilterChip(
+                        selected = selectedCategory == cat,
+                        onClick = {
+                            selectedCategory = if (selectedCategory == cat) "Все" else cat
+                        },
+                        label = { Text("$cat (${categoryCounts[cat] ?: 0})") }
+                    )
+                }
+            }
             LazyColumn(Modifier.padding(horizontal = 12.dp)) {
                 if (filteredUser.isNotEmpty()) {
                     item {
@@ -109,6 +146,15 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
+                if (filteredBuiltin.isEmpty()) {
+                    item {
+                        Text(
+                            "Ничего не найдено — попробуй другую категорию или изменить поиск",
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    }
+                }
                 items(filteredBuiltin) { entry ->
                     Card(
                         Modifier
@@ -118,6 +164,10 @@ fun RecipesScreen(modifier: Modifier = Modifier) {
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Text(entry.key, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                BuiltinRecipes.categories[entry.key] ?: "Без категории",
+                                style = MaterialTheme.typography.labelSmall
+                            )
                             Text(
                                 entry.value.lineSequence().firstOrNull() ?: "",
                                 style = MaterialTheme.typography.labelSmall,
