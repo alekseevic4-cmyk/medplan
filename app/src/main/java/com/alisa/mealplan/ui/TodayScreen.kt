@@ -1,7 +1,9 @@
 package com.alisa.mealplan.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,6 +51,8 @@ fun TodayScreen(modifier: Modifier = Modifier) {
     var showPortionDialog by remember { mutableStateOf(false) }
     var showReplaceDialog by remember { mutableStateOf(false) }
     var showRecipeDialog by remember { mutableStateOf(false) }
+    var showReplacePicker by remember { mutableStateOf(false) }
+    var replaceCategory by remember { mutableStateOf<String?>(null) }
 
     suspend fun reload() {
         overrides = db.overrideDao().all()
@@ -167,7 +171,7 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                             scope.launch { db.markDao().upsert(MealMark(key, checked)) }
                         })
                     }
-                    Row {
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
                         TextButton(onClick = {
                             editingMeal = meal
                             showPortionDialog = true
@@ -176,6 +180,11 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                             editingMeal = meal
                             showRecipeDialog = true
                         }) { Text("Рецепт") }
+                        TextButton(onClick = {
+                            editingMeal = meal
+                            replaceCategory = null
+                            showReplacePicker = true
+                        }) { Text("Заменить") }
                     }
                 }
             }
@@ -200,6 +209,86 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                 overrides = overrides.filter { it.key != key } + o
                 scope.launch { db.overrideDao().upsert(o) }
                 showReplaceDialog = false
+            }
+        )
+    }
+
+    if (showReplacePicker && editingMeal != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showReplacePicker = false
+                replaceCategory = null
+            },
+            title = {
+                Text(
+                    if (replaceCategory == null) "Выберите категорию"
+                    else replaceCategory!!
+                )
+            },
+            text = {
+                if (replaceCategory == null) {
+                    Column(
+                        Modifier
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        BuiltinRecipes.categoryOrder.forEach { cat ->
+                            val count = BuiltinRecipes.categories.count { it.value == cat }
+                            Text(
+                                "$cat · $count",
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { replaceCategory = cat }
+                                    .padding(vertical = 12.dp),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        BuiltinRecipes.categories
+                            .filter { it.value == replaceCategory }
+                            .keys
+                            .sorted()
+                            .forEach { dishName ->
+                                Text(
+                                    dishName,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            val key = "$today|${editingMeal!!.time}"
+                                            val o = MealOverride(
+                                                key, dishName,
+                                                overrides.firstOrNull { it.key == key }?.weight
+                                                    ?: editingMeal!!.weight,
+                                                null
+                                            )
+                                            overrides = overrides.filter { it.key != key } + o
+                                            scope.launch { db.overrideDao().upsert(o) }
+                                            showReplacePicker = false
+                                            replaceCategory = null
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                            }
+                    }
+                }
+            },
+            confirmButton = {
+                if (replaceCategory != null) {
+                    TextButton(onClick = { replaceCategory = null }) { Text("Назад") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showReplacePicker = false
+                    replaceCategory = null
+                }) { Text("Отмена") }
             }
         )
     }
