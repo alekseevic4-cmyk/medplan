@@ -2,14 +2,16 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - '**'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,15 +24,33 @@ jobs:
 
       - name: Ensure Gradle wrapper (8.7)
         run: |
-          mkdir -p gradle/wrapper
-          printf 'distributionBase=GRADLE_USER_HOME\n' > gradle/wrapper/gradle-wrapper.properties
-          printf 'distributionPath=wrapper/dists\n' >> gradle/wrapper/gradle-wrapper.properties
-          printf 'distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip\n' >> gradle/wrapper/gradle-wrapper.properties
-          printf 'networkTimeout=10000\n' >> gradle/wrapper/gradle-wrapper.properties
-          printf 'validateDistributionUrl=true\n' >> gradle/wrapper/gradle-wrapper.properties
-          printf 'zipStoreBase=GRADLE_USER_HOME\n' >> gradle/wrapper/gradle-wrapper.properties
-          printf 'zipStorePath=wrapper/dists\n' >> gradle/wrapper/gradle-wrapper.properties
-          curl -sSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wrapper/gradle-wrapper.jar
+          echo "--- Состояние репозитория до пересоздания wrapper: ---"
+          ls -la gradlew gradlew.bat gradle/wrapper || true
+          # Принудительно пересоздаём wrapper при каждом запуске
+          rm -f gradlew gradlew.bat
+          rm -rf gradle/wrapper
+          curl -sSfL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          mkdir -p /tmp/gdist
+          unzip -qo /tmp/gradle.zip -d /tmp/gdist
+          /tmp/gdist/gradle-8.7/bin/gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
+          chmod +x gradlew
+          echo "--- Wrapper после пересоздания: ---"
+          ls -la gradlew
+          cat gradle/wrapper/gradle-wrapper.properties
+
+      - name: Generate keystore if missing
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Use keystore as default debug key
+        run: |
+          mkdir -p ~/.android
+          cp debug.keystore ~/.android/debug.keystore
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
@@ -44,6 +64,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.${{ github.run_number }}
+          tag_name: v${{ github.run_number }}
           name: Сборка ${{ github.run_number }}
+          body: Автоматическая сборка #${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
