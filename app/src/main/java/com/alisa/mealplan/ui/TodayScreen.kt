@@ -234,7 +234,7 @@ fun TodayScreen(modifier: Modifier = Modifier) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val recipeText = BuiltinRecipes.recipes[editingMeal!!.dish]
+                    val newWeight = portionText.toIntOrNull()
                     if (newWeight != null && newWeight > 0) {
                         val o = MealOverride(
                             key,
@@ -254,7 +254,7 @@ fun TodayScreen(modifier: Modifier = Modifier) {
     }
 
     if (showRecipeDialog && editingMeal != null) {
-        val recipeText = BuiltinRecipes.forDish(editingMeal!!.dish)
+        val recipeText = BuiltinRecipes.recipes[editingMeal!!.dish]
         AlertDialog(
             onDismissRequest = { showRecipeDialog = false },
             title = { Text(editingMeal!!.dish) },
