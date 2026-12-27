@@ -2,8 +2,7 @@ name: build
 
 on:
   push:
-    branches:
-      - '**'
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -24,33 +23,38 @@ jobs:
 
       - name: Ensure Gradle wrapper (8.7)
         run: |
-          echo "--- Состояние репозитория до пересоздания wrapper: ---"
-          ls -la gradlew gradlew.bat gradle/wrapper || true
-          # Принудительно пересоздаём wrapper при каждом запуске
-          rm -f gradlew gradlew.bat
-          rm -rf gradle/wrapper
-          curl -sSfL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.7-bin.zip
-          mkdir -p /tmp/gdist
-          unzip -qo /tmp/gradle.zip -d /tmp/gdist
-          /tmp/gdist/gradle-8.7/bin/gradle wrapper --gradle-version 8.7 --distribution-type bin --no-daemon
-          chmod +x gradlew
-          echo "--- Wrapper после пересоздания: ---"
-          ls -la gradlew
-          cat gradle/wrapper/gradle-wrapper.properties
+          echo "=== Файлы wrapper до пересоздания ==="
+          ls -la gradlew gradlew.bat gradle/wrapper/ 2>/dev/null || true
+          rm -f gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
+          wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q gradle-8.7-bin.zip
+          cd gradle-8.7
+          gradle wrapper --gradle-version 8.7
+          cd ..
+          echo "=== Wrapper после пересоздания ==="
+          ls -la gradlew gradlew.bat gradle/wrapper/
 
-      - name: Generate keystore if missing
-        run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v -keystore debug.keystore \
-              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass android -keypass android \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
-
-      - name: Use keystore as default debug key
+      - name: Setup fixed debug keystore
         run: |
           mkdir -p ~/.android
-          cp debug.keystore ~/.android/debug.keystore
+          if [ -f keystore.jks ]; then
+            echo "=== keystore найден в репозитории — подпись останется прежней ==="
+            cp keystore.jks ~/.android/debug.keystore
+          else
+            echo "=== keystore в репо нет — генерирую новый ==="
+            keytool -genkeypair -v               -keystore ~/.android/debug.keystore               -alias androiddebugkey               -keyalg RSA -keysize 2048 -validity 10000               -storepass android -keypass android               -dname "CN=Android Debug,O=Android,C=US"
+            cp ~/.android/debug.keystore keystore.jks
+            echo "KESTORE_NEW=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Commit keystore to repo
+        if: env.KESTORE_NEW == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add keystore.jks
+          git commit -m "Фикс подписи: keystore сохранён в репозитории"
+          git push
 
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
@@ -62,9 +66,9 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish release
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: Сборка ${{ github.run_number }}
-          body: Автоматическая сборка #${{ github.run_number }}
           files: app/build/outputs/apk/debug/app-debug.apk
