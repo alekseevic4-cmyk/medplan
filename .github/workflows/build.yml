@@ -1,4 +1,4 @@
-name: build
+name: Build APK
 
 on:
   push:
@@ -21,54 +21,57 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Ensure Gradle wrapper (8.7)
-        run: |
-          echo "=== Файлы wrapper до пересоздания ==="
-          ls -la gradlew gradlew.bat gradle/wrapper/ 2>/dev/null || true
-          rm -f gradlew gradlew.bat gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties
-          wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip
-          unzip -q gradle-8.7-bin.zip
-          cd gradle-8.7
-          gradle wrapper --gradle-version 8.7
-          cd ..
-          echo "=== Wrapper после пересоздания ==="
-          ls -la gradlew gradlew.bat gradle/wrapper/
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Cleanup stray Gradle folders
+        run: rm -rf gradle-8* gradle-9* gradlew gradlew.bat
 
       - name: Setup fixed debug keystore
         run: |
-          mkdir -p ~/.android
           if [ -f keystore.jks ]; then
-            echo "=== keystore найден в репозитории — подпись останется прежней ==="
-            cp keystore.jks ~/.android/debug.keystore
+            echo "keystore найден в репозитории — подпись останется прежней"
           else
-            echo "=== keystore в репо нет — генерирую новый ==="
-            keytool -genkeypair -v               -keystore ~/.android/debug.keystore               -alias androiddebugkey               -keyalg RSA -keysize 2048 -validity 10000               -storepass android -keypass android               -dname "CN=Android Debug,O=Android,C=US"
-            cp ~/.android/debug.keystore keystore.jks
-            echo "KESTORE_NEW=true" >> "$GITHUB_ENV"
+            echo "генерирую новый keystore"
+            keytool -genkeypair -v -keystore keystore.jks -alias mealplan -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=MealPlan, OU=Debug, O=Alisa, L=Minsk, C=BY"
           fi
 
       - name: Commit keystore to repo
-        if: env.KESTORE_NEW == 'true'
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add keystore.jks
-          git commit -m "Фикс подписи: keystore сохранён в репозитории"
-          git push
+          if [ -n "$(git status --porcelain keystore.jks)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add keystore.jks
+            git commit -m "Add keystore [skip ci]"
+            git push
+            echo "keystore закоммичен в репозиторий"
+          else
+            echo "keystore уже в репозитории — коммит не нужен"
+          fi
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
+
+      - name: Sign APK with fixed keystore
+        run: |
+          BT=$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          echo "build-tools: $BT"
+          "$ANDROID_HOME/build-tools/$BT/zipalign" -f 4 app/build/outputs/apk/debug/app-debug.apk app-debug-aligned.apk
+          "$ANDROID_HOME/build-tools/$BT/apksigner" sign --ks keystore.jks --ks-key-alias mealplan --ks-pass pass:android --key-pass pass:android --out app-debug.apk app-debug-aligned.apk
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify app-debug.apk
+          echo "APK подписан фиксированным ключом"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app-debug.apk
 
       - name: Publish release
-        if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
+          tag_name: build-${{ github.run_number }}
           name: Сборка ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: app-debug.apk
